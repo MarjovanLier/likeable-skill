@@ -1,0 +1,5 @@
+# Deploys this site to AWS Amplify on each push to main, through the shared likeable pipeline template.
+include:
+  - project: "labs9802509/pipeline-template"
+    ref: main
+    file: base.yml

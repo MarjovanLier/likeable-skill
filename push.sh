@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: push.sh <site-dir> <project-name>
-# Creates or updates a GitLab project in the labs group and pushes an Amplify-compatible static site to it.
+# Creates or updates a GitLab project in the labs group and pushes a static site to it.
+# The site includes the pipeline template labs9802509/pipeline-template, which deploys it to AWS Amplify.
 set -euo pipefail
 # A caller that runs this script with tracing (bash -x) would print the token.
 set +x
@@ -59,6 +60,7 @@ esac
 
 cd "$dir"
 [[ -f amplify.yml ]] || cp "$here/amplify.yml" amplify.yml
+[[ -f .gitlab-ci.yml ]] || cp "$here/gitlab-ci.yml" .gitlab-ci.yml
 [[ -d .git ]] || git init -q -b main
 git add -A
 # Amplify serves every committed file to the internet, so a secret-shaped file stops the push.
@@ -93,4 +95,39 @@ auth=$(printf 'oauth2:%s' "$token" | base64 | tr -d '\n')
 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://gitlab.com/.extraHeader GIT_CONFIG_VALUE_0="Authorization: Basic $auth" \
   git -c core.hooksPath=/dev/null push -q "https://gitlab.com/$group/$name.git" HEAD:main
 
-echo "project: https://gitlab.com/$group/$name"
+echo "project:  https://gitlab.com/$group/$name"
+pipelines=https://gitlab.com/$group/$name/-/pipelines
+project_api=$api/projects/$group%2F$name
+sha=$(git rev-parse HEAD)
+status=
+# shortcut: waits 10 minutes at most for the deploy pipeline, raise the count if a deploy takes longer.
+for i in $(seq 120); do
+  status=$(gitlab "$project_api/pipelines?sha=$sha" | grep -o '"status":"[a-z_]*"' | head -1 | cut -d'"' -f4) || true
+  case $status in
+    success) break ;;
+    failed | canceled | skipped)
+      echo "pipeline $status: $pipelines" >&2
+      exit 1
+      ;;
+    '')
+      # GitLab creates a pipeline in seconds, so no pipeline after 30 seconds means no CI configuration.
+      if ((i >= 6)); then
+        echo "pushed, but no pipeline started: $pipelines" >&2
+        exit 1
+      fi
+      ;;
+  esac
+  sleep 5
+done
+[[ $status == success ]] || {
+  echo "pipeline did not finish in 10 minutes: $pipelines" >&2
+  exit 1
+}
+# GitLab sets the environment URL a moment after the pipeline succeeds.
+url=
+for _ in 1 2 3 4 5 6; do
+  url=$(gitlab "$project_api/environments?name=production" | grep -o '"external_url":"[^"]*"' | cut -d'"' -f4) || true
+  [[ -z $url ]] || break
+  sleep 2
+done
+echo "live:     ${url:-not reported, see $pipelines}"
