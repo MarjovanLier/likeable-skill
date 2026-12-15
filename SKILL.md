@@ -57,7 +57,8 @@ A later change stays local until the user asks for a push again. Then run the sa
 
 ## If the script stops
 
-- `LIKEABLE_GITLAB_TOKEN` is not set: ask the user to export it in the shell that starts Claude Code, then start Claude Code again. Never write the token into a file.
+- No GitLab token: on macOS the script reads the token from the keychain. When the keychain has none, the script opens a dialog with hidden input and stores the answer in the keychain, so tell the user to expect that dialog. If the user cancels it, run the script again when the user is ready. On another system, the user exports `LIKEABLE_GITLAB_TOKEN` in the shell that starts Claude Code. Never write the token into a file, and never ask the user to paste it into the chat.
+- GitLab rejected the token: give the user the `security delete-generic-password` command from the message. The next run asks for a new token.
 - The project already exists with content: ask the user for another name.
 - The pipeline failed or did not start: the push itself succeeded. Give the user the pipeline link from the message, and do not push again without a change.
 - Files look like secrets: tell the user which files. Remove a file, rename it or edit out the key or token only when the user agrees.

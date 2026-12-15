@@ -9,12 +9,23 @@ set +x
 usage='usage: push.sh <site-dir> <project-name>'
 dir=${1:?$usage}
 name=${2:?$usage}
-: "${LIKEABLE_GITLAB_TOKEN:?set LIKEABLE_GITLAB_TOKEN to a GitLab token with the api scope}"
 # Child processes must not inherit the token. The first unset drops an export attribute
 # that a calling shell can put on these two names.
 unset token auth
-token=$LIKEABLE_GITLAB_TOKEN
+# Order: an explicit environment variable, then the macOS keychain, then a dialog with hidden input.
+# With the keychain, the agent that runs this script does not need the token in its own environment.
+token=${LIKEABLE_GITLAB_TOKEN:-$(security find-generic-password -s likeable-gitlab-token -w 2>/dev/null || true)}
 unset LIKEABLE_GITLAB_TOKEN
+asked=
+if [[ -z $token ]]; then
+  # The agent's shell has no terminal to read from, so the question is a dialog.
+  token=$(osascript -e 'text returned of (display dialog "Paste the GitLab token for likeable. It goes into your macOS keychain." default answer "" with hidden answer with title "likeable")' 2>/dev/null || true)
+  asked=1
+fi
+[[ -n $token ]] || {
+  echo "no GitLab token: the dialog gave none. Without macOS, set LIKEABLE_GITLAB_TOKEN" >&2
+  exit 2
+}
 # An exported CDPATH can send a relative cd to a different directory.
 unset CDPATH
 
@@ -52,11 +63,21 @@ case $code in
     gitlab -f -o /dev/null -X POST --data-urlencode "name=$name" \
       -d "namespace_id=$group_id" -d visibility=private "$api/projects"
     ;;
+  401)
+    echo "GitLab rejected the token. Remove a stored one with: security delete-generic-password -s likeable-gitlab-token" >&2
+    exit 1
+    ;;
   *)
     echo "GitLab answered HTTP $code for $group/$name" >&2
     exit 1
     ;;
 esac
+
+# A token from the dialog is stored only now, after GitLab accepted it. Standard input keeps it out of argv.
+if [[ -n $asked && $token =~ ^[A-Za-z0-9_.-]+$ ]]; then
+  printf 'add-generic-password -U -a %s -s likeable-gitlab-token -w %s\n' "${USER:-likeable}" "$token" | security -i >/dev/null ||
+    echo "the token was not stored in the keychain: the dialog returns on the next run" >&2
+fi
 
 cd "$dir"
 [[ -f amplify.yml ]] || cp "$here/amplify.yml" amplify.yml
