@@ -1,6 +1,6 @@
 ---
 name: likeable
-description: Build a static website in BAS World branding from a prompt and publish it to GitLab, ready for AWS Amplify. Use when the user asks likeable to build a site, page or small web app, or says "push", "publish" or "deploy" for a site built in this session. Creates a GitLab project in the labs group and pushes the site to it. A shared pipeline then deploys the site and gives a live URL.
+description: Build a static website in BAS World branding from a prompt and publish it to GitLab, ready for AWS Amplify. Use when the user asks likeable to build a site, page or small web app, or says "push", "publish" or "deploy" for a site built in this session. Creates a GitLab project in the group labs9802509/projects and pushes the site to it. A shared pipeline then deploys the site and gives a live URL.
 ---
 
 # likeable

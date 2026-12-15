@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: push.sh <site-dir> <project-name>
-# Creates or updates a GitLab project in the labs group and pushes a static site to it.
+# Creates or updates a GitLab project in the group labs9802509/projects and pushes a static site to it.
 # The site includes the pipeline template labs9802509/pipeline-template, which deploys it to AWS Amplify.
 set -euo pipefail
 # A caller that runs this script with tracing (bash -x) would print the token.
@@ -29,9 +29,11 @@ fi
 # An exported CDPATH can send a relative cd to a different directory.
 unset CDPATH
 
-group=labs9802509
-group_id=125508093
+group=labs9802509/projects
+group_id=150495817
 api=https://gitlab.com/api/v4
+# The API takes the project path as one URL-encoded segment.
+project_api=$api/projects/${group//\//%2F}%2F$name
 here=$(cd "$(dirname "$0")" && pwd)
 nl=$'\n'
 
@@ -49,7 +51,7 @@ nl=$'\n'
 # -q skips ~/.curlrc, where a verbose setting would print the header.
 gitlab() { curl -q -sS -H @<(printf 'PRIVATE-TOKEN: %s\n' "$token") "$@"; }
 
-project=$(gitlab -w '\n%{http_code}' "$api/projects/$group%2F$name")
+project=$(gitlab -w '\n%{http_code}' "$project_api")
 code=${project##*"$nl"}
 case $code in
   200)
@@ -118,7 +120,6 @@ GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://gitlab.com/.extraHeader GIT_CON
 
 echo "project:  https://gitlab.com/$group/$name"
 pipelines=https://gitlab.com/$group/$name/-/pipelines
-project_api=$api/projects/$group%2F$name
 sha=$(git rev-parse HEAD)
 status=
 # shortcut: waits 10 minutes at most for the deploy pipeline, raise the count if a deploy takes longer.
