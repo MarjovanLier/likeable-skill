@@ -30,4 +30,4 @@ A later change stays local until the user asks for a push again. Then run the sa
 
 - `LIKEABLE_GITLAB_TOKEN` is not set: ask the user to export it in the shell that starts Claude Code, then start Claude Code again. Never write the token into a file.
 - The project already exists with content: ask the user for another name.
-- Files look like secrets: tell the user which files, and remove them only when the user agrees.
+- Files look like secrets: tell the user which files. Remove a file, rename it or edit out the key or token only when the user agrees.

@@ -2,12 +2,16 @@
 # Usage: push.sh <site-dir> <project-name>
 # Creates or updates a GitLab project in the labs group and pushes an Amplify-compatible static site to it.
 set -euo pipefail
+# A caller that runs this script with tracing (bash -x) would print the token.
+set +x
 
 usage='usage: push.sh <site-dir> <project-name>'
 dir=${1:?$usage}
 name=${2:?$usage}
 : "${LIKEABLE_GITLAB_TOKEN:?set LIKEABLE_GITLAB_TOKEN to a GitLab token with the api scope}"
-# Git hooks and other child processes must not inherit the token.
+# Child processes must not inherit the token. The first unset drops an export attribute
+# that a calling shell can put on these two names.
+unset token auth
 token=$LIKEABLE_GITLAB_TOKEN
 unset LIKEABLE_GITLAB_TOKEN
 # An exported CDPATH can send a relative cd to a different directory.
@@ -67,19 +71,20 @@ scan_failed() {
 # LC_ALL=C: in a UTF-8 locale the macOS regex library skips a line that holds an invalid byte.
 # -z gives raw paths: the default output quotes non-ASCII names, and a quoted name passes the pattern.
 files=$(git ls-files -z | tr '\0' '\n')
-secrets=$(LC_ALL=C grep -Ei '(^|/)(\.env[^/]*|[^/]*\.env|\.npmrc|\.netrc|\.htpasswd|credentials(\.(json|csv|ya?ml|txt))?|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|key|p12|pfx))$|(^|/)\.(aws|ssh)/' <<<"$files") || [ $? -eq 1 ] || scan_failed
+secrets=$(LC_ALL=C grep -Ei '(^|/)(\.env[^/]*|[^/]*\.env|\.npmrc|\.netrc|\.htpasswd|credentials[^/]*|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|key|p12|pfx))$|(^|/)\.(aws|ssh)/' <<<"$files") || [ $? -eq 1 ] || scan_failed
 # A name check misses a key or token inside an ordinary file, such as this token pasted into a script.
 leaks=$(LC_ALL=C git grep -laE --cached -e 'PRIVATE KEY-----|glpat-[A-Za-z0-9_.-]{20}|AKIA[0-9A-Z]{16}') || [ $? -eq 1 ] || scan_failed
 [[ -z $secrets$leaks ]] || {
-  printf 'these files look like secrets, remove them before the push:\n%s\n%s\n' "$secrets" "$leaks" | grep . >&2
+  printf 'these files have a secret-like name or hold a key or token, remove or edit them before the push:\n%s\n%s\n' "$secrets" "$leaks" | grep . >&2
   exit 1
 }
 # A .gitignore rule can keep the entry page out of the commit.
-grep -qx 'index.html' <<<"$files" || {
+grep -qxF 'index.html' <<<"$files" || {
   echo "index.html is not in the commit: check .gitignore" >&2
   exit 2
 }
-git diff --cached --quiet || git commit -q -s -m "feat: Publish site from likeable" \
+# No hooks on the commit: a pre-commit hook can stage a file after the scan.
+git diff --cached --quiet || git -c core.hooksPath=/dev/null commit -q -s -m "feat: Publish site from likeable" \
   -m "The likeable skill made this commit from a static site built in Claude."
 
 # The token travels through the environment, so it does not land in .git/config or in argv.
