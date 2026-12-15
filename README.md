@@ -17,13 +17,26 @@ prompt -> Claude builds static files -> "push"
 
 ## Install
 
+likeable is a Claude Code plugin. Install it in a terminal (Claude Code 2.1.275 or later):
+
+```sh
+claude plugin install likeable --marketplace https://github.com/MarjovanLier/likeable-skill.git
+```
+
+Or install it inside Claude Code:
+
+```
+/plugin marketplace add MarjovanLier/likeable-skill
+/plugin install likeable@likeable
+```
+
+Start a new Claude Code session after the install. The skill then shows as `likeable:likeable`.
+
+A clone into the skills folder works too. Claude Code loads the folder as the plugin `likeable@skills-dir`:
+
 ```sh
 git clone https://github.com/MarjovanLier/likeable-skill ~/.claude/skills/likeable
 ```
-
-Start a new Claude Code session after the install. The skill then shows as `likeable`.
-
-To install for one project only, clone into `<project>/.claude/skills/likeable`.
 
 ## Token
 
@@ -87,13 +100,30 @@ The skill does not draw the BAS World logo. Give Claude an official logo file wh
 | `push.sh` | Creates the project, runs the safety checks, pushes, waits for the live URL |
 | `gitlab-ci.yml` | Copied into a site as `.gitlab-ci.yml`: the include of the pipeline template |
 | `amplify.yml` | Copied into a site: Amplify build specification for a site with no build step |
+| `.claude-plugin/` | The plugin manifest and the marketplace manifest for the plugin install |
 
 ## Update and remove
 
+Plugin install:
+
 ```sh
-git -C ~/.claude/skills/likeable pull                        # update
-rm -rf ~/.claude/skills/likeable                             # remove the skill
-security delete-generic-password -s likeable-gitlab-token    # remove the token
+claude plugin marketplace update likeable && claude plugin update likeable@likeable   # update
+claude plugin uninstall likeable@likeable                                             # remove
+```
+
+A plugin update arrives only when the `version` in `.claude-plugin/plugin.json` is higher than the installed one.
+
+Clone install:
+
+```sh
+git -C ~/.claude/skills/likeable pull    # update
+rm -rf ~/.claude/skills/likeable         # remove
+```
+
+Remove the token from the keychain:
+
+```sh
+security delete-generic-password -s likeable-gitlab-token
 ```
 
 ## Limits

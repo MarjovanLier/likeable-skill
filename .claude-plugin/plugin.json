@@ -1,0 +1,14 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "likeable",
+  "version": "0.1.0",
+  "description": "Build a static website in BAS World branding from a prompt and publish it: GitLab project, shared pipeline, live AWS Amplify URL.",
+  "author": {
+    "name": "Marjo van Lier"
+  },
+  "homepage": "https://github.com/MarjovanLier/likeable-skill",
+  "repository": "https://github.com/MarjovanLier/likeable-skill",
+  "skills": [
+    "./"
+  ]
+}

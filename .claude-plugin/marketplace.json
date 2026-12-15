@@ -1,0 +1,14 @@
+{
+  "name": "likeable",
+  "owner": {
+    "name": "Marjo van Lier"
+  },
+  "description": "The likeable plugin for Claude Code: build a static website from a prompt and publish it to a live URL.",
+  "plugins": [
+    {
+      "name": "likeable",
+      "source": "./",
+      "description": "Build a static website in BAS World branding from a prompt and publish it: GitLab project, shared pipeline, live AWS Amplify URL."
+    }
+  ]
+}
