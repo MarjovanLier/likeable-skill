@@ -1,6 +1,6 @@
 ---
 name: likeable
-description: Build a static website from a prompt and publish it to GitLab, ready for AWS Amplify. Use when the user asks likeable to build a site, page or small web app, or says "push", "publish" or "deploy" for a site built in this session. Creates a GitLab project in the labs group and pushes the site to it. A shared pipeline then deploys the site and gives a live URL.
+description: Build a static website in BAS World branding from a prompt and publish it to GitLab, ready for AWS Amplify. Use when the user asks likeable to build a site, page or small web app, or says "push", "publish" or "deploy" for a site built in this session. Creates a GitLab project in the labs group and pushes the site to it. A shared pipeline then deploys the site and gives a live URL.
 ---
 
 # likeable
@@ -13,6 +13,35 @@ Keep the site compatible with AWS Amplify static hosting:
 - Use plain static files only: `index.html` at the directory root, with CSS, JavaScript and images beside it.
 - Do not add a build step, a package manager or a server. Amplify serves the files as they are.
 - Show the user how to open `index.html` locally, and change the site until the user is satisfied.
+
+## Branding
+
+Give every site the BAS World brand, unless the user asks for another style. Source: BAS World Brandbook version 5.0 (January 2026), https://brand-guide.basworld.online/.
+
+| Colour | HEX | Use |
+|---|---|---|
+| Green | `#009E48` | Primary |
+| Black | `#1D1D1A` | Primary |
+| White | `#FFFFFF` | Primary |
+| Yellow | `#FFCC33` | Call to action only |
+| Dark green | `#115F37` | Accent |
+| Dark grey | `#5E5E5E` | Accent |
+| Light grey | `#B6B6B6` | Accent |
+| Orange, red, blue | `#D87200`, `#CC2942`, `#0068D3` | Warning, error and information messages only |
+
+Use green, black or white as the background of a section:
+
+| Background | Large titles | Body text | Call to action |
+|---|---|---|---|
+| Green | White and black | Black | Yellow button, black text |
+| Black | White and green | White | Yellow button, black text |
+| White | Black and green | Black | Yellow button, black text |
+
+- **Typeface:** Titillium Web (two letters "l") from Google Fonts, with `sans-serif` as the fallback. Weight 900 in uppercase for the one large title of the page, 600 for subtitles, 400 for body text, italic for quotes.
+- **Corners:** rounded corners must be clearly visible. The brandbook gives no value: use a radius between 8 px and 12 px.
+- **Logo:** do not draw, imitate or change the BAS World logo. Use a logo file only when the user supplies one, and show no logo without a file.
+- **Tone:** open and honest, simple and to the point, factual, and personal. Speak directly to the reader.
+- **Words:** in text for customers, write "locations", not "depots", with the name: "BAS World Veghel", "BAS World Spain".
 
 ## Push
 
