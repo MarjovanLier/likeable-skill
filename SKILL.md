@@ -47,15 +47,15 @@ Use green, black or white as the background of a section:
 
 Run this only when the user says "push", "publish" or "deploy".
 
-1. Choose a project name: lowercase letters, digits and hyphens. Ask the user if no name is obvious.
+1. Choose a project name: lowercase letters, digits and hyphens, 46 characters at most. The name becomes the address `https://<project-name>.labs.basworld.com`. Ask the user if no name is obvious.
 2. Run `bash "<this skill directory>/push.sh" <site-dir> <project-name>` with a timeout of 10 minutes. The script waits for the deploy pipeline.
-3. Give the user the `project` and `live` links that the script prints.
+3. Give the user the `project` and `live` links that the script prints, and each `also` and `note` line.
 
 Every project must use the pipeline template https://gitlab.com/labs9802509/pipeline-template. The script adds a `.gitlab-ci.yml` that includes the template when the site has none. Do not write another CI configuration. The script also adds `amplify.yml` when the file is absent.
 
-A later change stays local until the user asks for a push again. Then run the same command: it commits and pushes the change. The live link stays the same for the same project name.
+A later change stays local until the user asks for a push again. Then run the same command: it commits and pushes the change. A site has two addresses. The first deploy gives an `amplifyapp.com` link at once, and the pipeline starts to set up `https://<project-name>.labs.basworld.com`, which needs some minutes. A `note` line says that the address is not ready, or why the site gets none. When the address works, the script prints it as the `live` link and the `amplifyapp.com` link as `also`. Both addresses stay the same for the same project name.
 
-When the user asks for the live link of a site that is already pushed, run the same command. With no new change it only reports the links.
+When the user asks for the live link of a site that is already pushed, or whether the `labs.basworld.com` address works yet, run the same command. With no new change it only reports the links.
 
 ## If the script stops
 

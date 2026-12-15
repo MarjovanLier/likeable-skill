@@ -37,8 +37,10 @@ project_api=$api/projects/${group//\//%2F}%2F$name
 here=$(cd "$(dirname "$0")" && pwd)
 nl=$'\n'
 
-[[ $name =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || {
-  echo "project name: use lowercase letters, digits and hyphens only" >&2
+# 46 characters at most: the pipeline template serves the site at <name>.labs.basworld.com,
+# and it gives no custom domain to a domain name above 64 characters.
+[[ $name =~ ^[a-z0-9]([a-z0-9-]{0,44}[a-z0-9])?$ ]] || {
+  echo "project name: use lowercase letters, digits and hyphens only, 46 characters at most" >&2
   exit 2
 }
 # Amplify serves index.html from the root of the repository.
@@ -160,4 +162,20 @@ for _ in 1 2 3 4 5 6; do
   [[ -z $url ]] || break
   sleep 2
 done
-echo "live:     ${url:-not reported, see $pipelines}"
+
+# The template also serves the site at <name>.labs.basworld.com. Amplify needs some minutes to set that
+# domain up, and the environment URL changes only on a later deploy, so the script tests the address itself.
+# The deploy job log says when the domain is not ready or was refused.
+pid=$(gitlab "$poll" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2) || true
+jid=$(gitlab "$project_api/pipelines/$pid/jobs" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2) || true
+notes=$(gitlab "$project_api/jobs/$jid/trace" | tr -d '\r' | sed $'s/\x1b\\[[0-9;]*[A-Za-z]//g' |
+  grep -oE '(WARNING: .*|Custom domain .* is being set up)') || true
+custom=https://$name.labs.basworld.com
+# A warning means that the domain can belong to another site, so the address is not reported then.
+if [[ $notes != *WARNING* ]] && curl -q -sf -o /dev/null -m 10 "$custom/"; then
+  echo "live:     $custom"
+  [[ -z $url ]] || echo "also:     $url"
+else
+  echo "live:     ${url:-not reported, see $pipelines}"
+  [[ -z $notes ]] || sed 's/^/note:     /' <<<"$notes"
+fi

@@ -69,9 +69,16 @@ A later change stays local until you say "push" again.
 2. Adds two files to the site when they are absent: `.gitlab-ci.yml`, which includes the pipeline template `labs9802509/pipeline-template`, and `amplify.yml`.
 3. Commits the site and pushes it to `main`.
 4. Waits for the pipeline, 10 minutes at most.
-5. Prints the `project` link and the `live` link.
+5. Prints the `project` link and the `live` link, with an `also` or a `note` line about the second address (see below).
 
-A project name has lowercase letters, digits and hyphens only. Each new name creates a new Amplify app, so use the same name and the same folder for the same site. An update to the same project keeps the same live link.
+A project name has lowercase letters, digits and hyphens only, 46 characters at most. Each new name creates a new Amplify app, so use the same name and the same folder for the same site.
+
+A site has two addresses, and both stay the same for the same project name:
+
+- `https://main.<app-id>.amplifyapp.com` works directly after the first deploy.
+- `https://<project-name>.labs.basworld.com` is set up by the pipeline template on the first deploy. Amplify needs some minutes for the DNS records and the certificate.
+
+While the second address is not ready, the push prints the first one as `live` and a `note` line. When the second address works, the push prints it as `live` and the first one as `also`.
 
 A push with no new change reports the links again. When the last deploy failed, that push starts one new deploy for the same commit.
 
