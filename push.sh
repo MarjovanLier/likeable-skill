@@ -24,7 +24,8 @@ nl=$'\n'
   exit 2
 }
 
-gitlab() { curl -sS -H "PRIVATE-TOKEN: $LIKEABLE_GITLAB_TOKEN" "$@"; }
+# The header goes through a file descriptor, so the token does not show in the process list.
+gitlab() { curl -sS -H @<(printf 'PRIVATE-TOKEN: %s\n' "$LIKEABLE_GITLAB_TOKEN") "$@"; }
 
 project=$(gitlab -w '\n%{http_code}' "$api/projects/$group%2F$name")
 code=${project##*"$nl"}
@@ -50,12 +51,18 @@ cd "$dir"
 [[ -f amplify.yml ]] || cp "$here/amplify.yml" amplify.yml
 [[ -d .git ]] || git init -q -b main
 git add -A
+# Amplify serves every committed file to the internet, so a secret-shaped file stops the push.
+secrets=$(git ls-files | grep -Ei '(^|/)(\.env[^/]*|\.npmrc|\.netrc|credentials[^/]*|id_(rsa|dsa|ecdsa|ed25519)[^/]*|[^/]*\.(pem|key|p12|pfx))$' || true)
+[[ -z $secrets ]] || {
+  printf 'these files look like secrets, remove them before the push:\n%s\n' "$secrets" >&2
+  exit 1
+}
 git diff --cached --quiet || git commit -q -s -m "feat: Publish site from likeable" \
   -m "The likeable skill made this commit from a static site built in Claude."
 
 # The token travels through the environment, so it does not land in .git/config or in argv.
 auth=$(printf 'oauth2:%s' "$LIKEABLE_GITLAB_TOKEN" | base64 | tr -d '\n')
-GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="Authorization: Basic $auth" \
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://gitlab.com/.extraHeader GIT_CONFIG_VALUE_0="Authorization: Basic $auth" \
   git push -q "https://gitlab.com/$group/$name.git" HEAD:main
 
 echo "project: https://gitlab.com/$group/$name"
