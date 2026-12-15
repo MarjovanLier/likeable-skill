@@ -171,8 +171,9 @@ jid=$(gitlab "$project_api/pipelines/$pid/jobs" | grep -o '"id":[0-9]*' | head -
 notes=$(gitlab "$project_api/jobs/$jid/trace" | tr -d '\r' | sed $'s/\x1b\\[[0-9;]*[A-Za-z]//g' |
   grep -oE '(WARNING: .*|Custom domain .* is being set up)') || true
 custom=https://$name.labs.basworld.com
-# A warning means that the domain can belong to another site, so the address is not reported then.
-if [[ $notes != *WARNING* ]] && curl -q -sf -o /dev/null -m 10 "$custom/"; then
+# The same project name in another group can own the domain, so the address counts only
+# when it serves this site's own index.html.
+if curl -q -sf -m 10 "$custom/" 2>/dev/null | cmp -s - index.html; then
   echo "live:     $custom"
   [[ -z $url ]] || echo "also:     $url"
 else
