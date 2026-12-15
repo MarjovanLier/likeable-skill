@@ -36,8 +36,10 @@ fi
 # An exported CDPATH can send a relative cd to a different directory.
 unset CDPATH
 
-# The only address that can open a site: the office line of the BAS Tower.
-allowed_ip=81.173.67.198
+# The only addresses that can open a site: the RIPE blocks of BAS Holding (HQ) and of the BAS hosting at
+# Interstroom, and the line of the BAS Tower.
+# Keep the order of "LC_ALL=C sort": the pipeline sorts the list, and the log check below compares the text.
+allowed_ips='212.78.211.160/27 80.85.128.32/27 81.173.67.198/32'
 group=labs9802509/projects
 group_id=150495817
 api=https://gitlab.com/api/v4
@@ -70,7 +72,7 @@ field() { grep -o "\"$1\":\"[^\"]*\"" | head -1 | cut -d'"' -f4; }
 log=
 read_log() { log=$(gitlab -f "$project_api/jobs/$1/trace" | tr -d '\r' | sed $'s/\x1b\\[[0-9;]*[A-Za-z]//g'); }
 # The template prints this line only after the AWS firewall with exactly this list is active.
-restricted() { grep -qF "Private: only $allowed_ip/32 can open it" <<<"$log"; }
+restricted() { grep -qF "Private: only $allowed_ips can open it" <<<"$log"; }
 # DNS over HTTPS: a normal lookup of a name that does not exist yet stays in the DNS cache of this computer
 # for 15 minutes, and the user's browser then cannot open the address after it starts to work.
 fetch() { curl -q -s -m 10 --doh-url https://1.1.1.1/dns-query "$@" 2>/dev/null; }
@@ -84,12 +86,15 @@ links() {
     [[ -z $url ]] || break
     sleep 2
   done
-  if ! restricted; then
-    echo "access:    NOT RESTRICTED by its last deploy, other people can possibly open it. Push again to restrict it to $allowed_ip"
+  if ! restricted && notes=$(grep -o 'Private: only .* can open it' <<<"$log" | head -1 | sed 's/^Private: only //; s/ can open it$//'); then
+    # AWS does not replace a firewall, so a push cannot change this: the deploy would fail.
+    echo "access:    only from another list ($notes), not from the BAS network. A push fails until the old firewall is removed in AWS"
+  elif ! restricted; then
+    echo "access:    NOT RESTRICTED by its last deploy, other people can possibly open it. Push again to restrict it to the BAS network"
   elif code=$(fetch -o /dev/null -w '%{http_code}' "$url/") && [[ $code == 403 ]]; then
-    echo "access:    only from $allowed_ip. This computer is on another network, so it gets a block page"
+    echo "access:    only from the BAS network ($allowed_ips). This computer is on another network, so it gets a block page"
   else
-    echo "access:    only from $allowed_ip"
+    echo "access:    only from the BAS network ($allowed_ips)"
   fi
   if [[ $url == "$custom" ]]; then
     # The template reports the custom address only when Amplify gave it to this app.
@@ -226,14 +231,14 @@ git diff --cached --quiet || git -c core.hooksPath=/dev/null commit -q -s -m "fe
 # The template reads this variable for its firewall. A value on the project wins over the group and the template,
 # so a change there cannot make this site public. Without it nothing is pushed.
 setting=$project_api/variables
-rule=(--data-urlencode "value=$allowed_ip/32" --data-urlencode 'environment_scope=*' -d variable_type=env_var -d protected=false)
+rule=(--data-urlencode "value=$allowed_ips" --data-urlencode 'environment_scope=*' -d variable_type=env_var -d protected=false)
 code=$(gitlab -o /dev/null -w '%{http_code}' -X PUT "${rule[@]}" "$setting/AMPLIFY_ALLOWED_IPS") || true
 if [[ $code == 404 ]]; then
   code=$(gitlab -o /dev/null -w '%{http_code}' -X POST -d key=AMPLIFY_ALLOWED_IPS "${rule[@]}" "$setting") || true
 fi
 # A second value for one environment would win over this one, so exactly one value must exist, for all environments.
 found=$(gitlab -f "$setting?per_page=100" | tr '}' '\n' | grep -F '"key":"AMPLIFY_ALLOWED_IPS"') || true
-[[ ($code == 200 || $code == 201) && $found != *"$nl"* && $found == *"\"value\":\"$allowed_ip/32\""* &&
+[[ ($code == 200 || $code == 201) && $found != *"$nl"* && $found == *"\"value\":\"$allowed_ips\""* &&
   $found == *'"environment_scope":"*"'* && $found == *'"variable_type":"env_var"'* ]] || {
   echo "the access restriction is not set correctly on the project (HTTP $code): nothing was pushed" >&2
   echo "check AMPLIFY_ALLOWED_IPS in https://gitlab.com/$group/$name/-/settings/ci_cd" >&2
@@ -280,7 +285,7 @@ while ((SECONDS < 480)); do
         # The site went online before the firewall existed: deploy it again, now behind the firewall.
         start_again
       else
-        echo "the site is online, but the deploy did NOT restrict it to $allowed_ip: $pipelines" >&2
+        echo "the site is online, but the deploy did NOT restrict it to the BAS network: $pipelines" >&2
         exit 1
       fi
       ;;

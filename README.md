@@ -89,14 +89,14 @@ A push with no new change reports the links again. When the last deploy failed o
 
 ## Who can open a site
 
-Only visitors from `81.173.67.198`, the office line of the BAS Tower, can open a site. This applies to both links. Everybody else gets a 403 page: other BAS offices, home, and a phone on mobile data.
+Only visitors from the BAS network can open a site: BAS HQ (`212.78.211.160/27`), the BAS Tower (`81.173.67.198`) and the BAS hosting block at Interstroom (`80.85.128.32/27`). This applies to both links. Everybody else gets a 403 page: home, other locations, and a phone on mobile data.
 
 - The pipeline template puts an AWS firewall in front of the site before it publishes the files.
 - `push.sh` sets the GitLab variable `AMPLIFY_ALLOWED_IPS` on the project before each push. A value there wins over the group and the template. If GitLab refuses it, nothing is pushed.
-- After the deploy, `push.sh` reads the job log. It reports an error when the firewall is not active with exactly this address.
+- After the deploy, `push.sh` reads the job log. It reports an error when the firewall is not active with exactly these addresses.
 - A site that went online before version 0.6.0 can still be open. Push it again to restrict it.
 
-To change the address, change `allowed_ip` in `push.sh`. AWS charges about $15 per month for each site with a firewall.
+To change the list, change `allowed_ips` in `push.sh`. New sites get the new list. For an existing site, a person with AWS access must first remove its old firewall, because AWS does not replace it and the next deploy fails. AWS charges about $15 per month for each site with a firewall.
 
 ## Safety checks
 

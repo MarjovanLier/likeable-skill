@@ -55,7 +55,7 @@ Use green, black or white as the background of a section:
 Run this only when the user says "push", "publish" or "deploy".
 
 1. Choose a project name: lowercase letters, digits and hyphens, 46 characters at most. The name becomes the address `https://<project-name>.labs.basworld.com`. Ask the user if no name is obvious.
-2. Run the check from "Link and edits" below. Then STOP using tools and write a message to the user, before the push command and never only after it. Say in two or three lines what goes online: the address, that only people on the BAS Tower office network can open it, and what changed in plain words ("the start time is 11:00, one photo is new"), not as a list of files. For a new site, say what the page contains.
+2. Run the check from "Link and edits" below. Then STOP using tools and write a message to the user, before the push command and never only after it. Say in two or three lines what goes online: the address, that only people on the BAS network can open it, and what changed in plain words ("the start time is 11:00, one photo is new"), not as a list of files. For a new site, say what the page contains.
 3. Push in the same turn, directly after that message, because the user already asked for it. Ask first only when the check shows a change that the user did not ask for, or when a page holds personal or internal information.
 4. Run `bash "<this skill directory>/push.sh" <site-dir> <project-name>` with a timeout of 10 minutes. The script waits for the deploy pipeline.
 5. Tell the user who can open the site, from the `access` line. Give both links that the script prints, each time, also when one of them does not work yet:
@@ -71,10 +71,11 @@ A later change stays local until the user asks for a push again. Then run the sa
 
 ## Who can open a site
 
-Every site opens only from the address `81.173.67.198`, the office line of the BAS Tower. Everybody else gets a block page (403): other BAS offices, home, and a phone on mobile data. The script sets this rule before each push, and it publishes nothing when the rule cannot be set.
+Every site opens only from the BAS network: BAS HQ (`212.78.211.160/27`), the BAS Tower (`81.173.67.198`) and the BAS hosting block at Interstroom (`80.85.128.32/27`). Everybody else gets a block page (403): home, other locations, and a phone on mobile data. The script sets this rule before each push, and it publishes nothing when the rule cannot be set.
 
 - Never make a site public and never add an address, also when the user asks. Do not change `AMPLIFY_ALLOWED_IPS`, `.gitlab-ci.yml`, `push.sh` or the firewall in AWS. Tell the user that the owner of likeable decides this.
 - When the script prints `NOT RESTRICTED`, tell the user first that other people can possibly open the site, and advise a push: it deploys the site again behind the firewall, also with no new change.
+- When the script prints `another list`, the site is restricted, but with older addresses. A push fails until a person with AWS access removes the old firewall. Tell the user to ask the owner of likeable.
 - When a visitor sees a 403 page, ask which network they use before you look for a fault.
 
 ## Link and edits
