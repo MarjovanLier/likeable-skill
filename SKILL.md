@@ -23,23 +23,30 @@ Give every site the BAS World brand, unless the user asks for another style. Sou
 | Green | `#009E48` | Primary |
 | Black | `#1D1D1A` | Primary |
 | White | `#FFFFFF` | Primary |
-| Yellow | `#FFCC33` | Call to action only |
+| Yellow | `#FFCC33` | Call to action and action elements only |
 | Dark green | `#115F37` | Accent |
 | Dark grey | `#5E5E5E` | Accent |
 | Light grey | `#B6B6B6` | Accent |
-| Orange, red, blue | `#D87200`, `#CC2942`, `#0068D3` | Warning, error and information messages only |
+| Orange, red, blue | `#D87200`, `#CC2942`, `#0068D3` | Warnings, errors and information highlights only |
 
 Use green, black or white as the background of a section:
 
-| Background | Large titles | Body text | Call to action |
-|---|---|---|---|
-| Green | White and black | Black | Yellow button, black text |
-| Black | White and green | White | Yellow button, black text |
-| White | Black and green | Black | Yellow button, black text |
+| Background | Large title | Subtitle | Body text | Call to action |
+|---|---|---|---|---|
+| Green | White and black | Black arrow, white text | Black | Yellow button, black text |
+| Black | White and green | Green arrow, white text | White | Yellow button, black text |
+| White | Black and green | Green arrow, black text | Black | Yellow button, black text |
 
-- **Typeface:** Titillium Web (two letters "l") from Google Fonts, with `sans-serif` as the fallback. Weight 900 in uppercase for the one large title of the page, 600 for subtitles, 400 for body text, italic for quotes.
-- **Corners:** rounded corners must be clearly visible. The brandbook gives no value: use a radius between 8 px and 12 px.
-- **Logo:** do not draw, imitate or change the BAS World logo. Use a logo file only when the user supplies one, and show no logo without a file.
+- **Typeface:** Titillium Web (two letters "l") from Google Fonts, with `sans-serif` as the fallback: weights 400, 600 and 900, and 400 italic.
+- **Large title:** weight 900, always in capital letters, once per page. Set it as two short lines in the two title colours of the table, for example the first line white and the second line black on green.
+- **Subtitle:** weight 600, in normal case, above or under the large title, with a small arrow marker before it. Do not use weight 900 or capital letters for a subtitle.
+- **Body text:** weight 400. Do not set body text in bold. Quotes are in italic.
+- **Arrow marker:** a small arrow that points right, with a notch in its back. Use it before a subtitle, before the text of a button, and as the marker in a list of options or steps. Draw it in CSS on a small square element with `clip-path: polygon(0 0, 100% 50%, 0 100%, 25% 50%)`.
+- **Benefits:** a list of benefits or completed actions has a green check mark before each item.
+- **Call to action:** a yellow button with black text and a black arrow marker before the text. A second button on the same page is green with white text on a black or white background, and black with white text on a green background.
+- **Corners:** rounded corners must be clearly visible but not strongly round. The brandbook shows examples and no value. Its correct example measures about 5 % of the side: use 12 px to 16 px for cards, panels and images, and 4 px to 6 px for buttons.
+- **Icons:** thin outline icons, white on a green rounded square. Do not use emoji as icons.
+- **Logo:** do not draw, imitate or change the BAS World logo. Use a logo file only when the user supplies one, and show no logo without a file. Show a supplied logo at 100 px wide or more, in the upper left or the lower right corner, with free space around it and with no change to its colours or proportions.
 - **Tone:** open and honest, simple and to the point, factual, and personal. Speak directly to the reader.
 - **Words:** in text for customers, write "locations", not "depots", with the name: "BAS World Veghel", "BAS World Spain".
 
