@@ -7,6 +7,11 @@ usage='usage: push.sh <site-dir> <project-name>'
 dir=${1:?$usage}
 name=${2:?$usage}
 : "${LIKEABLE_GITLAB_TOKEN:?set LIKEABLE_GITLAB_TOKEN to a GitLab token with the api scope}"
+# Git hooks and other child processes must not inherit the token.
+token=$LIKEABLE_GITLAB_TOKEN
+unset LIKEABLE_GITLAB_TOKEN
+# An exported CDPATH can send a relative cd to a different directory.
+unset CDPATH
 
 group=labs9802509
 group_id=125508093
@@ -25,7 +30,8 @@ nl=$'\n'
 }
 
 # The header goes through a file descriptor, so the token does not show in the process list.
-gitlab() { curl -sS -H @<(printf 'PRIVATE-TOKEN: %s\n' "$LIKEABLE_GITLAB_TOKEN") "$@"; }
+# -q skips ~/.curlrc, where a verbose setting would print the header.
+gitlab() { curl -q -sS -H @<(printf 'PRIVATE-TOKEN: %s\n' "$token") "$@"; }
 
 project=$(gitlab -w '\n%{http_code}' "$api/projects/$group%2F$name")
 code=${project##*"$nl"}
@@ -52,17 +58,25 @@ cd "$dir"
 [[ -d .git ]] || git init -q -b main
 git add -A
 # Amplify serves every committed file to the internet, so a secret-shaped file stops the push.
-secrets=$(git ls-files | grep -Ei '(^|/)(\.env[^/]*|\.npmrc|\.netrc|credentials[^/]*|id_(rsa|dsa|ecdsa|ed25519)[^/]*|[^/]*\.(pem|key|p12|pfx))$' || true)
+# -z gives raw paths: the default output quotes non-ASCII names, and a quoted name passes the pattern.
+files=$(git ls-files -z | tr '\0' '\n')
+secrets=$(grep -Ei '(^|/)(\.env[^/]*|[^/]*\.env|\.npmrc|\.netrc|\.htpasswd|credentials(\.(json|csv|ya?ml|txt))?|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|key|p12|pfx))$|(^|/)\.(aws|ssh)/' <<<"$files" || true)
 [[ -z $secrets ]] || {
   printf 'these files look like secrets, remove them before the push:\n%s\n' "$secrets" >&2
   exit 1
+}
+# A .gitignore rule can keep the entry page out of the commit.
+grep -qx 'index.html' <<<"$files" || {
+  echo "index.html is not in the commit: check .gitignore" >&2
+  exit 2
 }
 git diff --cached --quiet || git commit -q -s -m "feat: Publish site from likeable" \
   -m "The likeable skill made this commit from a static site built in Claude."
 
 # The token travels through the environment, so it does not land in .git/config or in argv.
-auth=$(printf 'oauth2:%s' "$LIKEABLE_GITLAB_TOKEN" | base64 | tr -d '\n')
+# This command holds the credential, so it runs no hooks.
+auth=$(printf 'oauth2:%s' "$token" | base64 | tr -d '\n')
 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://gitlab.com/.extraHeader GIT_CONFIG_VALUE_0="Authorization: Basic $auth" \
-  git push -q "https://gitlab.com/$group/$name.git" HEAD:main
+  git -c core.hooksPath=/dev/null push -q "https://gitlab.com/$group/$name.git" HEAD:main
 
 echo "project: https://gitlab.com/$group/$name"
