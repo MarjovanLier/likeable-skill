@@ -32,7 +32,7 @@ Or install it inside Claude Code:
 
 Start a new Claude Code session after the install. The skill then shows as `likeable:likeable`.
 
-A clone into the skills folder works too. Claude Code loads the folder as the plugin `likeable@skills-dir`:
+A clone into the skills folder works too. Claude Code loads the folder as the plugin `likeable@skills-dir`, and the skill then shows as `likeable`:
 
 ```sh
 git clone https://github.com/MarjovanLier/likeable-skill ~/.claude/skills/likeable
