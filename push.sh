@@ -36,6 +36,8 @@ fi
 # An exported CDPATH can send a relative cd to a different directory.
 unset CDPATH
 
+# The only address that can open a site: the office line of the BAS Tower.
+allowed_ip=81.173.67.198
 group=labs9802509/projects
 group_id=150495817
 api=https://gitlab.com/api/v4
@@ -64,18 +66,31 @@ pipelines=https://gitlab.com/$group/$name/-/pipelines
 # Reads JSON from standard input and prints the first value of the string field $1.
 field() { grep -o "\"$1\":\"[^\"]*\"" | head -1 | cut -d'"' -f4; }
 
-# Prints the links of the deployed site. $1 is the API address of its pipeline, which has the domain messages.
+# Puts the log of deploy job $1 in $log. The log says who can open the site and if its domain is ready.
+log=
+read_log() { log=$(gitlab -f "$project_api/jobs/$1/trace" | tr -d '\r' | sed $'s/\x1b\\[[0-9;]*[A-Za-z]//g'); }
+# The template prints this line only after the AWS firewall with exactly this list is active.
+restricted() { grep -qF "Private: only $allowed_ip/32 can open it" <<<"$log"; }
+# DNS over HTTPS: a normal lookup of a name that does not exist yet stays in the DNS cache of this computer
+# for 15 minutes, and the user's browser then cannot open the address after it starts to work.
+fetch() { curl -q -s -m 10 --doh-url https://1.1.1.1/dns-query "$@" 2>/dev/null; }
+
+# Prints who can open the deployed site and its links, from $log and the GitLab environment.
 links() {
-  local url= pid jid log notes page custom=https://$name.labs.basworld.com
+  local url= notes page code custom=https://$name.labs.basworld.com
   # GitLab sets the environment URL a moment after the pipeline succeeds.
   for _ in 1 2 3 4 5 6; do
     url=$(gitlab "$project_api/environments?name=production" | field external_url) || true
     [[ -z $url ]] || break
     sleep 2
   done
-  pid=$(gitlab "$1" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2) || true
-  jid=$(gitlab "$project_api/pipelines/$pid/jobs" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2) || true
-  log=$(gitlab "$project_api/jobs/$jid/trace" | tr -d '\r' | sed $'s/\x1b\\[[0-9;]*[A-Za-z]//g') || true
+  if ! restricted; then
+    echo "access:    NOT RESTRICTED by its last deploy, other people can possibly open it. Push again to restrict it to $allowed_ip"
+  elif code=$(fetch -o /dev/null -w '%{http_code}' "$url/") && [[ $code == 403 ]]; then
+    echo "access:    only from $allowed_ip. This computer is on another network, so it gets a block page"
+  else
+    echo "access:    only from $allowed_ip"
+  fi
   if [[ $url == "$custom" ]]; then
     # The template reports the custom address only when Amplify gave it to this app.
     url=$(grep -o 'Also at: https://[^ ]*' <<<"$log" | head -1 | cut -d' ' -f3) || true
@@ -87,14 +102,17 @@ links() {
   # Amplify needs some minutes to set the custom address up, and the environment URL changes only on a later
   # deploy, so the script tests the address itself. The same project name in another group can own the
   # domain, so the address counts only when it serves the same page as this site's Amplify address.
-  # DNS over HTTPS: a normal lookup of a name that does not exist yet stays in the DNS cache of this computer
-  # for 15 minutes, and the user's browser then cannot open the address after it starts to work.
-  page=$(curl -q -sf -m 10 --doh-url https://1.1.1.1/dns-query "$custom/" 2>/dev/null | cksum) || page=
-  if [[ -n $url && -n $page && $page == "$(curl -q -sf -m 10 "$url/" 2>/dev/null | cksum)" ]]; then
+  page=$(fetch -f "$custom/" | cksum) || page=
+  if [[ -n $url && -n $page && $page == "$(fetch -f "$url/" | cksum)" ]]; then
     echo "permanent: $custom (works now)"
   elif notes=$(grep -o 'WARNING: .*' <<<"$log"); then
     echo "permanent: none. $notes"
   elif grep -q 'Custom domain .* is being set up' <<<"$log"; then
+    # On another network the firewall answers for both addresses. That the new one answers shows that it is ready.
+    if [[ ${code:-} == 403 && $(fetch -o /dev/null -w '%{http_code}' "$custom/") == 403 ]]; then
+      echo "permanent: $custom (works now)"
+      return
+    fi
     echo "permanent: $custom (NOT READY, do not open it yet: check again in some minutes)"
   else
     echo "permanent: none yet, the next push with a change sets up $custom"
@@ -141,12 +159,13 @@ if [[ $mode == status ]]; then
   # Keeps git from a refresh of the index: this mode writes nothing.
   export GIT_OPTIONAL_LOCKS=0
   # A failed request stops the script here, so it is never read as "nothing is live".
-  answer=$(gitlab -f "$project_api/deployments?environment=production&status=success&order_by=id&sort=desc&per_page=1")
-  live=$(field sha <<<"$answer") || true
+  deployment=$(gitlab -f "$project_api/deployments?environment=production&status=success&order_by=id&sort=desc&per_page=1")
+  live=$(field sha <<<"$deployment") || true
   answer=$(gitlab -f "$project_api/pipelines?ref=main&per_page=1")
   last=$(field status <<<"$answer") || true
   if [[ -n $live ]]; then
-    links "$project_api/pipelines?sha=$live"
+    read_log "$(grep -o '"deployable":{"id":[0-9]*' <<<"$deployment" | cut -d: -f3)"
+    links
   else
     echo "links:     none, nothing is deployed yet"
   fi
@@ -173,7 +192,12 @@ fi
 [[ -f .gitlab-ci.yml ]] || cp "$here/gitlab-ci.yml" .gitlab-ci.yml
 [[ -d .git ]] || git init -q -b main
 git add -A
-# Amplify serves every committed file to the internet, so a secret-shaped file stops the push.
+# Another CI configuration can deploy the site without the firewall of the template.
+git show :.gitlab-ci.yml | cmp -s - "$here/gitlab-ci.yml" || {
+  echo "this site has its own .gitlab-ci.yml, so access cannot be restricted: delete that file and push again" >&2
+  exit 1
+}
+# Amplify serves every committed file, so a secret-shaped file stops the push.
 # grep status 1 means no match. Any other failure stops the script, so a broken scan cannot pass a secret.
 # The exit is explicit because the macOS system bash 3.2 does not apply set -e to a failed [[ ]].
 scan_failed() {
@@ -199,6 +223,18 @@ grep -qxF 'index.html' <<<"$files" || {
 git diff --cached --quiet || git -c core.hooksPath=/dev/null commit -q -s -m "feat: Publish site from likeable" \
   -m "The likeable skill made this commit from a static site built in Claude."
 
+# The template reads this variable for its firewall. A value on the project wins over the group and the template,
+# so a change there cannot make this site public. Without it nothing is pushed.
+setting=$project_api/variables
+code=$(gitlab -o /dev/null -w '%{http_code}' -X PUT --data-urlencode "value=$allowed_ip/32" "$setting/AMPLIFY_ALLOWED_IPS") || true
+if [[ $code == 404 ]]; then
+  code=$(gitlab -o /dev/null -w '%{http_code}' -X POST -d key=AMPLIFY_ALLOWED_IPS --data-urlencode "value=$allowed_ip/32" "$setting") || true
+fi
+[[ $code == 200 || $code == 201 ]] || {
+  echo "GitLab did not accept the access restriction (HTTP $code): nothing was pushed" >&2
+  exit 1
+}
+
 # The token travels through the environment, so it does not land in .git/config or in argv.
 # This command holds the credential, so it runs no hooks.
 auth=$(printf 'oauth2:%s' "$token" | base64 | tr -d '\n')
@@ -212,6 +248,13 @@ echo "project:  https://gitlab.com/$group/$name"
 poll=$project_api/pipelines?sha=$(git rev-parse HEAD)
 status=
 none=0
+finished=
+# A run with no new commit can start one new pipeline for the same commit. It is then followed by its id.
+start_again() {
+  id=$(gitlab -f -X POST "$project_api/pipeline?ref=main" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+  poll=$project_api/pipelines/$id
+  retry=
+}
 # shortcut: waits 8 minutes at most, because the agent stops the script after 10. Raise both if deploys get slower.
 while ((SECONDS < 480)); do
   # An answer that did not arrive says nothing about the pipeline: ask again.
@@ -221,17 +264,27 @@ while ((SECONDS < 480)); do
   fi
   status=$(field status <<<"$answer") || true
   case $status in
-    success) break ;;
+    success)
+      id=$(grep -o '"id":[0-9]*' <<<"$answer" | head -1 | cut -d: -f2)
+      if ! job=$(gitlab -f "$project_api/pipelines/$id/jobs" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2) || ! read_log "$job"; then
+        : # The log did not arrive: ask again.
+      elif restricted; then
+        finished=1
+        break
+      elif [[ -n $retry ]]; then
+        # The site went online before the firewall existed: deploy it again, now behind the firewall.
+        start_again
+      else
+        echo "the site is online, but the deploy did NOT restrict it to $allowed_ip: $pipelines" >&2
+        exit 1
+      fi
+      ;;
     failed | canceled | skipped | '')
       # GitLab creates a pipeline in seconds, so an empty list can be too early to count.
       if [[ -z $status ]] && ((++none < 6)); then
         :
       elif [[ -n $retry ]]; then
-        # A run with no new commit is a second try: start one new pipeline for the same commit,
-        # and follow that pipeline by its id.
-        id=$(gitlab -f -X POST "$project_api/pipeline?ref=main" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
-        poll=$project_api/pipelines/$id
-        retry=
+        start_again
       elif [[ -n $status ]]; then
         echo "pipeline $status: $pipelines" >&2
         exit 1
@@ -243,8 +296,8 @@ while ((SECONDS < 480)); do
   esac
   sleep 5
 done
-[[ $status == success ]] || {
+[[ -n $finished ]] || {
   echo "pushed, but the deploy did not finish in 8 minutes: ask for the link later with --status, or see $pipelines" >&2
   exit 1
 }
-links "$poll"
+links

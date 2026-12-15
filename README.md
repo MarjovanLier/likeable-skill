@@ -69,9 +69,10 @@ Ask "what is live?" at any time. Claude gives the link and the edits that are no
 
 1. Creates a private project in `labs9802509/projects` when the name is new.
 2. Adds two files to the site when they are absent: `.gitlab-ci.yml`, which includes the pipeline template `labs9802509/pipeline-template`, and `amplify.yml`.
-3. Commits the site and pushes it to `main`.
-4. Waits for the pipeline, 8 minutes at most.
-5. Prints the `project` link, the `temporary` link and the `permanent` link (see below).
+3. Sets the access rule on the project (see "Who can open a site").
+4. Commits the site and pushes it to `main`.
+5. Waits for the pipeline, 8 minutes at most, and checks that the access rule is active.
+6. Prints the `project` link, who can open the site, the `temporary` link and the `permanent` link (see below).
 
 A project name has lowercase letters, digits and hyphens only, 46 characters at most. Each new name creates a new Amplify app, so use the same name and the same folder for the same site.
 
@@ -82,16 +83,28 @@ Claude always gives you two links, and both stay the same for the same project n
 
 Do not open the permanent link before it is ready. Your computer then remembers for up to 15 minutes that the address does not exist.
 
-A push with no new change reports the links again. When the last deploy failed, that push starts one new deploy for the same commit.
+A push with no new change reports the links again. When the last deploy failed or did not restrict the site, that push starts one new deploy for the same commit.
 
 `push.sh --status <site-dir> <project-name>` only reads. It prints the links and the files that differ from the live version.
 
+## Who can open a site
+
+Only visitors from `81.173.67.198`, the office line of the BAS Tower, can open a site. This applies to both links. Everybody else gets a 403 page: other BAS offices, home, and a phone on mobile data.
+
+- The pipeline template puts an AWS firewall in front of the site before it publishes the files.
+- `push.sh` sets the GitLab variable `AMPLIFY_ALLOWED_IPS` on the project before each push. A value there wins over the group and the template. If GitLab refuses it, nothing is pushed.
+- After the deploy, `push.sh` reads the job log. It reports an error when the firewall is not active with exactly this address.
+- A site that went online before version 0.6.0 can still be open. Push it again to restrict it.
+
+To change the address, change `allowed_ip` in `push.sh`. AWS charges about $15 per month for each site with a firewall.
+
 ## Safety checks
 
-The live URL is public. The push stops before a commit when one of these is true:
+The push stops before a commit when one of these is true:
 
 - The project name already holds content and the site folder is not its repository.
 - `index.html` is absent from the root of the site, or a `.gitignore` rule excludes it.
+- The site has a `.gitlab-ci.yml` that is not the standard one, because that could deploy it without the firewall.
 - A file has a secret-like name, such as `.env`, a key file or a `credentials` file.
 - A file holds a private key, a GitLab token or an AWS access key id.
 
