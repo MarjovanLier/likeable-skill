@@ -22,9 +22,12 @@ Run this only when the user says "push", "publish" or "deploy".
 2. Run `bash "<this skill directory>/push.sh" <site-dir> <project-name>`.
 3. Give the user the `project` link that the script prints.
 
-The script adds `amplify.yml` to the site when the file is absent. Run the same command again after each later change: it commits and pushes the change.
+The script adds `amplify.yml` to the site when the file is absent.
+
+A later change stays local until the user asks for a push again. Then run the same command: it commits and pushes the change.
 
 ## If the script stops
 
-- `LIKEABLE_GITLAB_TOKEN` is not set: ask the user to export it. Never write the token into a file.
+- `LIKEABLE_GITLAB_TOKEN` is not set: ask the user to export it in the shell that starts Claude Code, then start Claude Code again. Never write the token into a file.
 - The project already exists with content: ask the user for another name.
+- Files look like secrets: tell the user which files, and remove them only when the user agrees.
