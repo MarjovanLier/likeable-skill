@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
-# Usage: push.sh <site-dir> <project-name>
-# Creates or updates a GitLab project in the group labs9802509/projects and pushes a static site to it.
+# Usage: push.sh [--status] <site-dir> <project-name>
+# With --status it only reads: the links, and which local edits are not live yet.
+# Without it: creates or updates a GitLab project in the group labs9802509/projects and pushes a static site to it.
 # The site includes the pipeline template labs9802509/pipeline-template, which deploys it to AWS Amplify.
 set -euo pipefail
 # A caller that runs this script with tracing (bash -x) would print the token.
 set +x
 
-usage='usage: push.sh <site-dir> <project-name>'
+usage='usage: push.sh [--status] <site-dir> <project-name>'
+SECONDS=0
+mode=push
+if [[ ${1:-} == --status ]]; then
+  mode=status
+  shift
+fi
 dir=${1:?$usage}
 name=${2:?$usage}
 # Child processes must not inherit the token. The first unset drops an export attribute
@@ -51,19 +58,61 @@ nl=$'\n'
 
 # The header goes through a file descriptor, so the token does not show in the process list.
 # -q skips ~/.curlrc, where a verbose setting would print the header.
-gitlab() { curl -q -sS -H @<(printf 'PRIVATE-TOKEN: %s\n' "$token") "$@"; }
+gitlab() { curl -q -sS -m 60 -H @<(printf 'PRIVATE-TOKEN: %s\n' "$token") "$@"; }
+
+pipelines=https://gitlab.com/$group/$name/-/pipelines
+# Reads JSON from standard input and prints the first value of the string field $1.
+field() { grep -o "\"$1\":\"[^\"]*\"" | head -1 | cut -d'"' -f4; }
+
+# Prints the links of the deployed site. $1 is the API address of its pipeline, which has the domain messages.
+links() {
+  local url= pid jid log notes page custom=https://$name.labs.basworld.com
+  # GitLab sets the environment URL a moment after the pipeline succeeds.
+  for _ in 1 2 3 4 5 6; do
+    url=$(gitlab "$project_api/environments?name=production" | field external_url) || true
+    [[ -z $url ]] || break
+    sleep 2
+  done
+  pid=$(gitlab "$1" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2) || true
+  jid=$(gitlab "$project_api/pipelines/$pid/jobs" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2) || true
+  log=$(gitlab "$project_api/jobs/$jid/trace" | tr -d '\r' | sed $'s/\x1b\\[[0-9;]*[A-Za-z]//g') || true
+  if [[ $url == "$custom" ]]; then
+    # The template reports the custom address only when Amplify gave it to this app.
+    echo "live:     $custom"
+    grep -o 'Also at: https://[^ ]*' <<<"$log" | head -1 | sed 's/^Also at: /also:     /' || true
+    return
+  fi
+  # Amplify needs some minutes to set the custom address up, and the environment URL changes only on a later
+  # deploy, so the script tests the address itself. The same project name in another group can own the
+  # domain, so the address counts only when it serves the same page as this site's Amplify address.
+  # DNS over HTTPS: a normal lookup of a name that does not exist yet stays in the DNS cache of this computer
+  # for 15 minutes, and the user's browser then cannot open the address after it starts to work.
+  page=$(curl -q -sf -m 10 --doh-url https://1.1.1.1/dns-query "$custom/" 2>/dev/null | cksum) || page=
+  if [[ -n $url && -n $page && $page == "$(curl -q -sf -m 10 "$url/" 2>/dev/null | cksum)" ]]; then
+    echo "live:     $custom"
+    echo "also:     $url"
+  else
+    echo "live:     ${url:-not reported, see $pipelines}"
+    notes=$(grep -oE '(WARNING: .*|Custom domain .* is being set up)' <<<"$log") || true
+    [[ -z $notes ]] || sed 's/^/note:     /' <<<"$notes"
+  fi
+}
 
 project=$(gitlab -w '\n%{http_code}' "$project_api")
 code=${project##*"$nl"}
 case $code in
   200)
     # A name that another person already used must not be overwritten.
-    if [[ ! -d $dir/.git && $project != *'"empty_repo":true'* ]]; then
+    if [[ $mode == push && ! -d $dir/.git && $project != *'"empty_repo":true'* ]]; then
       echo "project $group/$name already exists with content: choose another name" >&2
       exit 1
     fi
     ;;
   404)
+    if [[ $mode == status ]]; then
+      echo "live:     not published yet, the project name is free"
+      exit 0
+    fi
     gitlab -f -o /dev/null -X POST --data-urlencode "name=$name" \
       -d "namespace_id=$group_id" -d visibility=private "$api/projects"
     ;;
@@ -84,6 +133,39 @@ if [[ -n $asked && $token =~ ^[A-Za-z0-9_.-]+$ ]]; then
 fi
 
 cd "$dir"
+if [[ $mode == status ]]; then
+  echo "project:  https://gitlab.com/$group/$name"
+  # Keeps git from a refresh of the index: this mode writes nothing.
+  export GIT_OPTIONAL_LOCKS=0
+  # A failed request stops the script here, so it is never read as "nothing is live".
+  answer=$(gitlab -f "$project_api/deployments?environment=production&status=success&order_by=id&sort=desc&per_page=1")
+  live=$(field sha <<<"$answer") || true
+  answer=$(gitlab -f "$project_api/pipelines?ref=main&per_page=1")
+  last=$(field status <<<"$answer") || true
+  if [[ -n $live ]]; then
+    links "$project_api/pipelines?sha=$live"
+  else
+    echo "live:     nothing is deployed yet"
+  fi
+  [[ $last == success ]] || echo "note:     the last deploy is ${last:-missing}: $pipelines"
+  if [[ -z $live ]]; then
+    exit 0
+  elif [[ ! -d .git ]] || ! git cat-file -e "$live^{commit}" 2>/dev/null; then
+    echo "edits:    unknown, this folder does not hold the version that is live"
+    exit 0
+  fi
+  changed=$(git diff --name-status --no-renames "$live")
+  new=$(git ls-files --others --exclude-standard)
+  [[ -z $new ]] || changed+=${changed:+$nl}$(sed $'s/^/A\t/' <<<"$new")
+  if [[ -n $changed ]]; then
+    echo "edits:    not live yet (A added, M changed, D deleted):"
+    sed 's/^/  /' <<<"$changed"
+  else
+    echo "edits:    none, this folder is the version that is live"
+  fi
+  exit 0
+fi
+
 [[ -f amplify.yml ]] || cp "$here/amplify.yml" amplify.yml
 [[ -f .gitlab-ci.yml ]] || cp "$here/gitlab-ci.yml" .gitlab-ci.yml
 [[ -d .git ]] || git init -q -b main
@@ -124,16 +206,24 @@ retry=
 if grep -q '^=' <<<"$pushed"; then retry=1; fi
 
 echo "project:  https://gitlab.com/$group/$name"
-pipelines=https://gitlab.com/$group/$name/-/pipelines
 poll=$project_api/pipelines?sha=$(git rev-parse HEAD)
 status=
-# shortcut: waits 10 minutes at most for the deploy pipeline, raise the count if a deploy takes longer.
-for i in $(seq 120); do
-  status=$(gitlab "$poll" | grep -o '"status":"[a-z_]*"' | head -1 | cut -d'"' -f4) || true
+none=0
+# shortcut: waits 8 minutes at most, because the agent stops the script after 10. Raise both if deploys get slower.
+while ((SECONDS < 480)); do
+  # An answer that did not arrive says nothing about the pipeline: ask again.
+  if ! answer=$(gitlab -f "$poll"); then
+    sleep 5
+    continue
+  fi
+  status=$(field status <<<"$answer") || true
   case $status in
     success) break ;;
     failed | canceled | skipped | '')
-      if [[ -n $retry ]]; then
+      # GitLab creates a pipeline in seconds, so an empty list can be too early to count.
+      if [[ -z $status ]] && ((++none < 6)); then
+        :
+      elif [[ -n $retry ]]; then
         # A run with no new commit is a second try: start one new pipeline for the same commit,
         # and follow that pipeline by its id.
         id=$(gitlab -f -X POST "$project_api/pipeline?ref=main" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
@@ -142,8 +232,7 @@ for i in $(seq 120); do
       elif [[ -n $status ]]; then
         echo "pipeline $status: $pipelines" >&2
         exit 1
-      elif ((i >= 6)); then
-        # GitLab creates a pipeline in seconds, so no pipeline after 30 seconds means no CI configuration.
+      else
         echo "pushed, but no pipeline started: $pipelines" >&2
         exit 1
       fi
@@ -152,31 +241,7 @@ for i in $(seq 120); do
   sleep 5
 done
 [[ $status == success ]] || {
-  echo "pipeline did not finish in 10 minutes: $pipelines" >&2
+  echo "pushed, but the deploy did not finish in 8 minutes: ask for the link later with --status, or see $pipelines" >&2
   exit 1
 }
-# GitLab sets the environment URL a moment after the pipeline succeeds.
-url=
-for _ in 1 2 3 4 5 6; do
-  url=$(gitlab "$project_api/environments?name=production" | grep -o '"external_url":"[^"]*"' | cut -d'"' -f4) || true
-  [[ -z $url ]] || break
-  sleep 2
-done
-
-# The template also serves the site at <name>.labs.basworld.com. Amplify needs some minutes to set that
-# domain up, and the environment URL changes only on a later deploy, so the script tests the address itself.
-# The deploy job log says when the domain is not ready or was refused.
-pid=$(gitlab "$poll" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2) || true
-jid=$(gitlab "$project_api/pipelines/$pid/jobs" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2) || true
-notes=$(gitlab "$project_api/jobs/$jid/trace" | tr -d '\r' | sed $'s/\x1b\\[[0-9;]*[A-Za-z]//g' |
-  grep -oE '(WARNING: .*|Custom domain .* is being set up)') || true
-custom=https://$name.labs.basworld.com
-# The same project name in another group can own the domain, so the address counts only
-# when it serves this site's own index.html.
-if curl -q -sf -m 10 "$custom/" 2>/dev/null | cmp -s - index.html; then
-  echo "live:     $custom"
-  [[ -z $url ]] || echo "also:     $url"
-else
-  echo "live:     ${url:-not reported, see $pipelines}"
-  [[ -z $notes ]] || sed 's/^/note:     /' <<<"$notes"
-fi
+links "$poll"
