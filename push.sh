@@ -226,12 +226,17 @@ git diff --cached --quiet || git -c core.hooksPath=/dev/null commit -q -s -m "fe
 # The template reads this variable for its firewall. A value on the project wins over the group and the template,
 # so a change there cannot make this site public. Without it nothing is pushed.
 setting=$project_api/variables
-code=$(gitlab -o /dev/null -w '%{http_code}' -X PUT --data-urlencode "value=$allowed_ip/32" "$setting/AMPLIFY_ALLOWED_IPS") || true
+rule=(--data-urlencode "value=$allowed_ip/32" --data-urlencode 'environment_scope=*' -d variable_type=env_var -d protected=false)
+code=$(gitlab -o /dev/null -w '%{http_code}' -X PUT "${rule[@]}" "$setting/AMPLIFY_ALLOWED_IPS") || true
 if [[ $code == 404 ]]; then
-  code=$(gitlab -o /dev/null -w '%{http_code}' -X POST -d key=AMPLIFY_ALLOWED_IPS --data-urlencode "value=$allowed_ip/32" "$setting") || true
+  code=$(gitlab -o /dev/null -w '%{http_code}' -X POST -d key=AMPLIFY_ALLOWED_IPS "${rule[@]}" "$setting") || true
 fi
-[[ $code == 200 || $code == 201 ]] || {
-  echo "GitLab did not accept the access restriction (HTTP $code): nothing was pushed" >&2
+# A second value for one environment would win over this one, so exactly one value must exist, for all environments.
+found=$(gitlab -f "$setting?per_page=100" | tr '}' '\n' | grep -F '"key":"AMPLIFY_ALLOWED_IPS"') || true
+[[ ($code == 200 || $code == 201) && $found != *"$nl"* && $found == *"\"value\":\"$allowed_ip/32\""* &&
+  $found == *'"environment_scope":"*"'* && $found == *'"variable_type":"env_var"'* ]] || {
+  echo "the access restriction is not set correctly on the project (HTTP $code): nothing was pushed" >&2
+  echo "check AMPLIFY_ALLOWED_IPS in https://gitlab.com/$group/$name/-/settings/ci_cd" >&2
   exit 1
 }
 
