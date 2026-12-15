@@ -53,12 +53,14 @@ Run this only when the user says "push", "publish" or "deploy".
 
 Every project must use the pipeline template https://gitlab.com/labs9802509/pipeline-template. The script adds a `.gitlab-ci.yml` that includes the template when the site has none. Do not write another CI configuration. The script also adds `amplify.yml` when the file is absent.
 
-A later change stays local until the user asks for a push again. Then run the same command: it commits and pushes the change.
+A later change stays local until the user asks for a push again. Then run the same command: it commits and pushes the change. The live link stays the same for the same project name.
+
+When the user asks for the live link of a site that is already pushed, run the same command. With no new change it only reports the links.
 
 ## If the script stops
 
 - No GitLab token: on macOS the script reads the token from the keychain. When the keychain has none, the script opens a dialog with hidden input and stores the answer in the keychain, so tell the user to expect that dialog. If the user cancels it, run the script again when the user is ready. On another system, the user exports `LIKEABLE_GITLAB_TOKEN` in the shell that starts Claude Code. Never write the token into a file, and never ask the user to paste it into the chat.
 - GitLab rejected the token: give the user the `security delete-generic-password` command from the message. The next run asks for a new token.
 - The project already exists with content: ask the user for another name.
-- The pipeline failed or did not start: the push itself succeeded. Give the user the pipeline link from the message, and do not push again without a change.
+- The pipeline failed or did not start: the push itself succeeded. Give the user the pipeline link from the message. When the user says that the cause is fixed, run the same command again: with no new change it starts one new pipeline for the same commit and prints the links. Do not start a pipeline in the GitLab web page.
 - Files look like secrets: tell the user which files. Remove a file, rename it or edit out the key or token only when the user agrees.

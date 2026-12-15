@@ -115,25 +115,33 @@ git diff --cached --quiet || git -c core.hooksPath=/dev/null commit -q -s -m "fe
 # The token travels through the environment, so it does not land in .git/config or in argv.
 # This command holds the credential, so it runs no hooks.
 auth=$(printf 'oauth2:%s' "$token" | base64 | tr -d '\n')
-GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://gitlab.com/.extraHeader GIT_CONFIG_VALUE_0="Authorization: Basic $auth" \
-  git -c core.hooksPath=/dev/null push -q "https://gitlab.com/$group/$name.git" HEAD:main
+pushed=$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://gitlab.com/.extraHeader GIT_CONFIG_VALUE_0="Authorization: Basic $auth" \
+  git -c core.hooksPath=/dev/null push --porcelain "https://gitlab.com/$group/$name.git" HEAD:main)
+# "=" marks a branch that was already up to date: this run brought no new commit.
+retry=
+if grep -q '^=' <<<"$pushed"; then retry=1; fi
 
 echo "project:  https://gitlab.com/$group/$name"
 pipelines=https://gitlab.com/$group/$name/-/pipelines
-sha=$(git rev-parse HEAD)
+poll=$project_api/pipelines?sha=$(git rev-parse HEAD)
 status=
 # shortcut: waits 10 minutes at most for the deploy pipeline, raise the count if a deploy takes longer.
 for i in $(seq 120); do
-  status=$(gitlab "$project_api/pipelines?sha=$sha" | grep -o '"status":"[a-z_]*"' | head -1 | cut -d'"' -f4) || true
+  status=$(gitlab "$poll" | grep -o '"status":"[a-z_]*"' | head -1 | cut -d'"' -f4) || true
   case $status in
     success) break ;;
-    failed | canceled | skipped)
-      echo "pipeline $status: $pipelines" >&2
-      exit 1
-      ;;
-    '')
-      # GitLab creates a pipeline in seconds, so no pipeline after 30 seconds means no CI configuration.
-      if ((i >= 6)); then
+    failed | canceled | skipped | '')
+      if [[ -n $retry ]]; then
+        # A run with no new commit is a second try: start one new pipeline for the same commit,
+        # and follow that pipeline by its id.
+        id=$(gitlab -f -X POST "$project_api/pipeline?ref=main" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+        poll=$project_api/pipelines/$id
+        retry=
+      elif [[ -n $status ]]; then
+        echo "pipeline $status: $pipelines" >&2
+        exit 1
+      elif ((i >= 6)); then
+        # GitLab creates a pipeline in seconds, so no pipeline after 30 seconds means no CI configuration.
         echo "pushed, but no pipeline started: $pipelines" >&2
         exit 1
       fi

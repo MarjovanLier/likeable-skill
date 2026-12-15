@@ -58,7 +58,9 @@ A later change stays local until you say "push" again.
 4. Waits for the pipeline, 10 minutes at most.
 5. Prints the `project` link and the `live` link.
 
-A project name has lowercase letters, digits and hyphens only. Each new name creates a new Amplify app, so use the same name and the same folder for the same site.
+A project name has lowercase letters, digits and hyphens only. Each new name creates a new Amplify app, so use the same name and the same folder for the same site. An update to the same project keeps the same live link.
+
+A push with no new change reports the links again. When the last deploy failed, that push starts one new deploy for the same commit.
 
 ## Safety checks
 
