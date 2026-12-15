@@ -64,11 +64,12 @@ scan_failed() {
   echo "the secret scan did not run: nothing was pushed" >&2
   exit 1
 }
+# LC_ALL=C: in a UTF-8 locale the macOS regex library skips a line that holds an invalid byte.
 # -z gives raw paths: the default output quotes non-ASCII names, and a quoted name passes the pattern.
 files=$(git ls-files -z | tr '\0' '\n')
-secrets=$(grep -Ei '(^|/)(\.env[^/]*|[^/]*\.env|\.npmrc|\.netrc|\.htpasswd|credentials(\.(json|csv|ya?ml|txt))?|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|key|p12|pfx))$|(^|/)\.(aws|ssh)/' <<<"$files") || [ $? -eq 1 ] || scan_failed
+secrets=$(LC_ALL=C grep -Ei '(^|/)(\.env[^/]*|[^/]*\.env|\.npmrc|\.netrc|\.htpasswd|credentials(\.(json|csv|ya?ml|txt))?|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|key|p12|pfx))$|(^|/)\.(aws|ssh)/' <<<"$files") || [ $? -eq 1 ] || scan_failed
 # A name check misses a key or token inside an ordinary file, such as this token pasted into a script.
-leaks=$(git grep -laE --cached -e 'PRIVATE KEY-----|glpat-[A-Za-z0-9_.-]{20}|AKIA[0-9A-Z]{16}') || [ $? -eq 1 ] || scan_failed
+leaks=$(LC_ALL=C git grep -laE --cached -e 'PRIVATE KEY-----|glpat-[A-Za-z0-9_.-]{20}|AKIA[0-9A-Z]{16}') || [ $? -eq 1 ] || scan_failed
 [[ -z $secrets$leaks ]] || {
   printf 'these files look like secrets, remove them before the push:\n%s\n%s\n' "$secrets" "$leaks" | grep . >&2
   exit 1
