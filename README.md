@@ -6,7 +6,7 @@ A Claude Code skill that builds a static website from a prompt and publishes it.
 prompt -> Claude builds static files -> "push"
    -> push.sh creates a private GitLab project in labs9802509/projects
    -> the pipeline template deploys the site to AWS Amplify
-   -> Claude gives you the project link and the live link
+   -> Claude gives you a temporary link (works now) and a permanent link (to share)
 ```
 
 ## Requirements
@@ -61,7 +61,7 @@ Do not write the token into a file, and do not paste it into the chat with Claud
 3. Change the site until it is correct.
 4. Say "push". Claude asks for a project name if none is obvious.
 
-A later change stays local until you say "push" again. Before each push, Claude says what changes and that the site is public.
+A later change stays local until you say "push" again.
 
 Ask "what is live?" at any time. Claude gives the link and the edits that are not live yet, and publishes nothing.
 
@@ -71,16 +71,16 @@ Ask "what is live?" at any time. Claude gives the link and the edits that are no
 2. Adds two files to the site when they are absent: `.gitlab-ci.yml`, which includes the pipeline template `labs9802509/pipeline-template`, and `amplify.yml`.
 3. Commits the site and pushes it to `main`.
 4. Waits for the pipeline, 8 minutes at most.
-5. Prints the `project` link and the `live` link, with an `also` or a `note` line about the second address (see below).
+5. Prints the `project` link, the `temporary` link and the `permanent` link (see below).
 
 A project name has lowercase letters, digits and hyphens only, 46 characters at most. Each new name creates a new Amplify app, so use the same name and the same folder for the same site.
 
-A site has two addresses, and both stay the same for the same project name:
+Claude always gives you two links, and both stay the same for the same project name:
 
-- `https://main.<app-id>.amplifyapp.com` works directly after the first deploy.
-- `https://<project-name>.labs.basworld.com` is set up by the pipeline template on the first deploy. Amplify needs some minutes for the DNS records and the certificate.
+- **Temporary**, `https://main.<app-id>.amplifyapp.com`: works directly after the first deploy. Use it to look at the site at once. It keeps working.
+- **Permanent**, `https://<project-name>.labs.basworld.com`: the link to share. After the first deploy, Amplify needs some minutes for the DNS records and the certificate, and Claude says if it is ready.
 
-While the second address is not ready, the push prints the first one as `live` and a `note` line. When the second address works, the push prints it as `live` and the first one as `also`.
+Do not open the permanent link before it is ready. Your computer then remembers for up to 15 minutes that the address does not exist.
 
 A push with no new change reports the links again. When the last deploy failed, that push starts one new deploy for the same commit.
 

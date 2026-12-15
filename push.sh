@@ -78,10 +78,12 @@ links() {
   log=$(gitlab "$project_api/jobs/$jid/trace" | tr -d '\r' | sed $'s/\x1b\\[[0-9;]*[A-Za-z]//g') || true
   if [[ $url == "$custom" ]]; then
     # The template reports the custom address only when Amplify gave it to this app.
-    echo "live:     $custom"
-    grep -o 'Also at: https://[^ ]*' <<<"$log" | head -1 | sed 's/^Also at: /also:     /' || true
+    url=$(grep -o 'Also at: https://[^ ]*' <<<"$log" | head -1 | cut -d' ' -f3) || true
+    echo "temporary: ${url:-not reported, see $pipelines}"
+    echo "permanent: $custom (works now)"
     return
   fi
+  echo "temporary: ${url:-not reported, see $pipelines}"
   # Amplify needs some minutes to set the custom address up, and the environment URL changes only on a later
   # deploy, so the script tests the address itself. The same project name in another group can own the
   # domain, so the address counts only when it serves the same page as this site's Amplify address.
@@ -89,12 +91,13 @@ links() {
   # for 15 minutes, and the user's browser then cannot open the address after it starts to work.
   page=$(curl -q -sf -m 10 --doh-url https://1.1.1.1/dns-query "$custom/" 2>/dev/null | cksum) || page=
   if [[ -n $url && -n $page && $page == "$(curl -q -sf -m 10 "$url/" 2>/dev/null | cksum)" ]]; then
-    echo "live:     $custom"
-    echo "also:     $url"
+    echo "permanent: $custom (works now)"
+  elif notes=$(grep -o 'WARNING: .*' <<<"$log"); then
+    echo "permanent: none. $notes"
+  elif grep -q 'Custom domain .* is being set up' <<<"$log"; then
+    echo "permanent: $custom (NOT READY, do not open it yet: check again in some minutes)"
   else
-    echo "live:     ${url:-not reported, see $pipelines}"
-    notes=$(grep -oE '(WARNING: .*|Custom domain .* is being set up)' <<<"$log") || true
-    [[ -z $notes ]] || sed 's/^/note:     /' <<<"$notes"
+    echo "permanent: none yet, the next push with a change sets up $custom"
   fi
 }
 
@@ -110,7 +113,7 @@ case $code in
     ;;
   404)
     if [[ $mode == status ]]; then
-      echo "live:     not published yet, the project name is free"
+      echo "links:     none, not published yet, the project name is free"
       exit 0
     fi
     gitlab -f -o /dev/null -X POST --data-urlencode "name=$name" \
@@ -145,7 +148,7 @@ if [[ $mode == status ]]; then
   if [[ -n $live ]]; then
     links "$project_api/pipelines?sha=$live"
   else
-    echo "live:     nothing is deployed yet"
+    echo "links:     none, nothing is deployed yet"
   fi
   [[ $last == success ]] || echo "note:     the last deploy is ${last:-missing}: $pipelines"
   if [[ -z $live ]]; then
